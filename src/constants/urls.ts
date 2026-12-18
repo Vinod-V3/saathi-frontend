@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
   LOGOUT: "/api/logout/",
   TEXT_TO_SPEECH: "/api/text_to_speech/",
   COMPANY_CHAT_FEEDBACK: "/api/companychat-feedback/",
+  MIP_STORY_OPEN: "/api/mip/{mip_id}/story/open/",
 }
 
 export const URL_PARAMS = {

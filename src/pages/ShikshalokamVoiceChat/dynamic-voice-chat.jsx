@@ -13,6 +13,7 @@ import { FaMicrophone, FaRegStopCircle } from "react-icons/fa"
 import { FiDownload, FiLogOut, FiPlus } from "react-icons/fi"
 import UserProfileModal, { useProfileModalStore, setShowProfileModal } from "components/UserProfileModal"
 import MessageActionBar from "components/MessageActionBar"
+import MitraLink from "components/MitraLink"
 import SourcesPanel from "components/SourcesPanel"
 import { PROFILE_FORM_SCHEMA, PROFILE_MODAL_CONFIG, extractUserProfileData } from "constants/profileForm"
 import { getChatSessionApi, getCompanyBotApi, fetchChatSessionPageApi } from "api/endpoints/chat"
@@ -3034,6 +3035,9 @@ const DynamicVoiceChat = ({
                           <p style={{ fontSize: "13px", color: "#dc2626", marginTop: "6px" }}>{t("downloadFileError")}</p>
                         )}
                       </div>
+                    ) : null}
+                    {chat?.source === CHAT_SOURCE.BOT && chat?.extra_content?.redirect?.mip_id ? (
+                      <MitraLink redirect={chat.extra_content.redirect} />
                     ) : null}
                     {chat?.source === CHAT_SOURCE.BOT && isStreamingComplete && (
                       <MessageActionBar
