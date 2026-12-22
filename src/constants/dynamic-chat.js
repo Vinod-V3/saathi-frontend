@@ -95,6 +95,9 @@ export const MIP_CHECK_IN_RECOVERY_DELAYS_MS = [4000, 12000]
 export const MIP_REPORT_KEY = "mip_report"
 // The "report updated" line after the card repeats the new downloads: `mip_report_update: {mip_id}` + `download`.
 export const MIP_REPORT_UPDATE_KEY = "mip_report_update"
+// Before the card exists, the backend posts a plain status line ("your answers are saved", "your report is being
+// prepared"): `mip_report_status: {mip_id, line}` + `mip_ids`. A message of its own, with its own id.
+export const MIP_REPORT_STATUS_KEY = "mip_report_status"
 export const MIP_CHECK_IN_KEY = "check_in"
 
 /**

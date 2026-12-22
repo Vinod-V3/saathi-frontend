@@ -11,7 +11,13 @@
  * Message ids (`updated_at`): a message from the server has its database row id. A message created
  * in the browser (e.g. from a WebSocket frame) has a temporary id, Date.now(), until it is saved.
  */
-import { CHAT_SOURCE, MIP_CHECK_IN_KEY, MIP_REPORT_KEY, MIP_REPORT_UPDATE_KEY } from "../constants/dynamic-chat"
+import {
+  CHAT_SOURCE,
+  MIP_CHECK_IN_KEY,
+  MIP_REPORT_KEY,
+  MIP_REPORT_STATUS_KEY,
+  MIP_REPORT_UPDATE_KEY,
+} from "../constants/dynamic-chat"
 
 // Temporary browser ids (Date.now()) are above this; database row ids are far below it.
 export const CLIENT_ID_MIN = 1e12
@@ -38,7 +44,7 @@ const squash = text => (typeof text === "string" ? text.replace(/\s+/g, " ").tri
  * The database row of the bot reply that just finished streaming, among the rows of a history answer
  * (`rows`, as the server sends them). Only bot rows newer than `shownUpToId` (the newest row id on screen
  * when the reply began) and not already on screen (`shownIds`) are candidates, because the reply is saved
- * after what was shown. Check-ins, the report card and its "updated" line (`mip_report_update`) are left out: they are separate messages, each with its own id. Of the candidates the newest
+ * after what was shown. Check-ins, the report card, its "updated" line (`mip_report_update`) and the report status lines (`mip_report_status`) are left out: they are separate messages, each with its own id. Of the candidates the newest
  * row whose text equals `text` wins (the translated text first, as the chat shows it); without a match,
  * the newest candidate. null when there is none: the reply keeps its temporary id.
  */
@@ -49,7 +55,12 @@ export function findReplyRow(rows, { text, shownUpToId = 0, shownIds = new Set()
     if (!isDbId(row.id) || row.id <= shownUpToId || shownIds.has(row.id)) return false
     const extra = row.other_params?.extra_content
     if (!extra || typeof extra !== "object") return true
-    return !(MIP_CHECK_IN_KEY in extra || MIP_REPORT_KEY in extra || MIP_REPORT_UPDATE_KEY in extra)
+    return !(
+      MIP_CHECK_IN_KEY in extra ||
+      MIP_REPORT_KEY in extra ||
+      MIP_REPORT_UPDATE_KEY in extra ||
+      MIP_REPORT_STATUS_KEY in extra
+    )
   })
   const newest = list => list.reduce((best, row) => (!best || row.id > best.id ? row : best), null)
   const sameText = wanted && candidates.filter(row => squash(row.translated_message) === wanted || squash(row.message) === wanted)
