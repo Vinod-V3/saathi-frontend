@@ -14,6 +14,7 @@ import { FiDownload, FiLogOut, FiPlus } from "react-icons/fi"
 import UserProfileModal, { useProfileModalStore, setShowProfileModal } from "components/UserProfileModal"
 import MessageActionBar from "components/MessageActionBar"
 import MitraLink from "components/MitraLink"
+import { REDIRECT_ACTION } from "constants/mitraLink"
 import SourcesPanel from "components/SourcesPanel"
 import { PROFILE_FORM_SCHEMA, PROFILE_MODAL_CONFIG, extractUserProfileData } from "constants/profileForm"
 import { getChatSessionApi, getCompanyBotApi, fetchChatSessionPageApi } from "api/endpoints/chat"
@@ -63,11 +64,13 @@ import {
   MIP_CHECK_IN_RECOVERY_DELAYS_MS,
   MIP_CHECK_INS_DONE_EVENT,
   MIP_LATEST_MESSAGE_ID_KEY,
+  MIP_REPORT_KEY,
+  MIP_REPORT_UPDATE_KEY,
   NEW_CHAT_CARRY_MAX_AGE_MS,
   NEW_CHAT_CARRY_STORAGE_KEY,
 } from "constants/dynamic-chat"
 import { isMobileVirtualKeyboard } from "services/utils"
-import { newestDbId, placeCheckIn, replaceChatMessages } from "utils/checkInOrder"
+import { findReplyRow, isHttpUrl, newestDbId, placeCheckIn, replaceChatMessages } from "utils/checkInOrder"
 
 // Check the server once, at once, for a check-in that was saved but never reached the page.
 const CHECK_IN_RECOVER_NOW = [0]
@@ -304,6 +307,8 @@ const DynamicVoiceChat = ({
   const isSocketConnectedRef = useRef(false)
   const connectToWebSocketRef = useRef(() => {})
   const fetchChatFromServerRef = useRef(null)
+  // The chat load in flight for a session: { session, promise }. Concurrent loads share it (see fetchChatFromServer).
+  const chatLoadInFlightRef = useRef({ session: null, promise: null })
   const recoverMissedCheckInRef = useRef(() => {})
   const handleCheckInFrameRef = useRef(() => {})
   const sessionIdRef = useRef(sessionId)
@@ -836,31 +841,32 @@ const DynamicVoiceChat = ({
           }
         }
 
-        // Fetch DB companychat id for the session to ensure companyChatId is updated with the real DB record id
+        // Fetch DB companychat id for the session to ensure companyChatId is updated with the real DB record id.
+        // The reply is saved after what is on screen now, so only bot rows newer than that are candidates
+        // (findReplyRow): never a check-in, the report card or its "updated" line.
         if (targetSessionId && targetTempId) {
+          const shownUpToId = newestDbId(getChatHistory(), msg => msgBelongsToFlow(msg, storageFlow))
           setTimeout(async () => {
             try {
-              if (useChatStorage.getState().sessionId !== targetSessionId) return
+              if (sessionIdRef.current !== targetSessionId) return
               const freshData = await getChatsFromDB(targetSessionId)
+              if (sessionIdRef.current !== targetSessionId) return
               const results = Array.isArray(freshData?.results) ? freshData.results : (Array.isArray(freshData) ? freshData : [])
-              if (results.length > 0) {
-                const sorted = quickSort(results, compareById)
-                const lastBotDbChat = [...sorted].reverse().find(c => c?.sender?.id === 1 || c?.role === CHAT_SOURCE.BOT)
-                if (lastBotDbChat && lastBotDbChat.id) {
-                  if (useChatStorage.getState().sessionId !== targetSessionId) return
-                  const currentHistory = getChatHistory()
-                  if (Array.isArray(currentHistory) && currentHistory.length > 0) {
-                    const targetIndex = currentHistory.findIndex(c => c?.updated_at === targetTempId)
-                    if (targetIndex !== -1) {
-                      const updated = [...currentHistory]
-                      updated[targetIndex] = {
-                        ...updated[targetIndex],
-                        updated_at: lastBotDbChat.id,
-                      }
-                      setChatHistory(updated)
-                    }
-                  }
+              const currentHistory = getChatHistory()
+              const replyRow = findReplyRow(results, {
+                text: streamedMsg?.text,
+                shownUpToId,
+                shownIds: new Set((Array.isArray(currentHistory) ? currentHistory : []).map(c => c?.updated_at)),
+              })
+              if (!replyRow || !Array.isArray(currentHistory)) return
+              const targetIndex = currentHistory.findIndex(c => c?.updated_at === targetTempId)
+              if (targetIndex !== -1) {
+                const updated = [...currentHistory]
+                updated[targetIndex] = {
+                  ...updated[targetIndex],
+                  updated_at: replyRow.id,
                 }
+                setChatHistory(updated)
               }
             } catch (err) {
               console.error("Error fetching companychat DB id:", err)
@@ -1269,7 +1275,22 @@ const DynamicVoiceChat = ({
    * was opened meanwhile (the history in the store is the open chat's). `signal` cancels the request; a
    * cancelled one always throws and keeps no hint.
    */
-  async function fetchChatFromServer(requireList = false, signal) {
+  function fetchChatFromServer(requireList = false, signal) {
+    // A load that can't be cancelled shares the one already running for this session. A page opens with
+    // several of them at once, and the backend syncs the chat's report in only one of those requests
+    // (a 10 s cap per MIP): the slowest. If each had its own answer, the first to arrive (without the
+    // new report card or "updated" line) would win and the chat would show it only after a reload.
+    if (signal) return loadChatFromServer(requireList, signal)
+    const running = chatLoadInFlightRef.current
+    if (running.promise && running.session === sessionId && running.requireList === requireList) return running.promise
+    const promise = loadChatFromServer(requireList).finally(() => {
+      if (chatLoadInFlightRef.current.promise === promise) chatLoadInFlightRef.current = { session: null, promise: null }
+    })
+    chatLoadInFlightRef.current = { session: sessionId, requireList, promise }
+    return promise
+  }
+
+  async function loadChatFromServer(requireList, signal) {
     const freshData = await getChatsFromDB(sessionId, {}, signal)
     if (signal?.aborted) throw new Error("The chat history request was cancelled")
     if (sessionIdRef.current === sessionId) {
@@ -1592,6 +1613,38 @@ const DynamicVoiceChat = ({
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkInEligible, sessionId])
+
+  // Back from Mitra with this page restored from the browser's back/forward cache: no request was made, so the
+  // backend had nothing to sync the chat's report on. One-row history request (the backend syncs the chat's
+  // reports before it answers), then the messages are loaded again only if the server has a newer one (the
+  // report card or its "updated" line). Main chat only. Skipped while a reply streams, while the chat-open
+  // check-in check runs (it loads the chat itself) and while an earlier run of this is still going. A normal
+  // load or reload never fires it (`persisted` is false); a Back the browser reloads is a normal load.
+  useEffect(() => {
+    if (isPopupMode) return undefined
+    const controller = new AbortController()
+    let running = false
+    const onPageShow = async event => {
+      const session = sessionIdRef.current
+      if (!event.persisted || running || !session || streamingBotMessageRef.current || checkInHoldRef.current) return
+      running = true
+      try {
+        const hint = await probeCheckIn(session)
+        if (controller.signal.aborted || sessionIdRef.current !== session) return
+        if (hint?.latestId && hint.latestId > newestDbId(getChatHistory(), msg => msgBelongsToFlow(msg, storageFlow))) {
+          await reloadChatFromServer(controller.signal)
+        }
+      } finally {
+        running = false
+      }
+    }
+    window.addEventListener("pageshow", onPageShow)
+    return () => {
+      controller.abort()
+      window.removeEventListener("pageshow", onPageShow)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPopupMode, sessionId, storageFlow, accessToken])
 
   /**
    * Handles chat session button clicks from sidebar
@@ -2177,6 +2230,13 @@ const DynamicVoiceChat = ({
     stopAllAudio()
     setHasSelectedLanguage(false)
     navigate(ROUTES.SHIKSHALOKAM_HOME_PAGE, { replace: true })
+  }
+
+  // What a failed download leaves in downloadFileErrors: a report card (or its "updated" line) keeps the file's URL, so the error can
+  // offer to open it in a new tab (the browser may refuse the in-page download); anything else just `true`.
+  function downloadFailure(chat, url) {
+    const report = chat?.extra_content?.[MIP_REPORT_KEY] || chat?.extra_content?.[MIP_REPORT_UPDATE_KEY]
+    return report && isHttpUrl(url) ? url : true
   }
 
   async function downloadFileFromUrl(url, fileName, onError) {
@@ -2997,7 +3057,7 @@ const DynamicVoiceChat = ({
                                   chat.extra_content.download.pdf_url,
                                   chat.extra_content.download.file_name ? `${chat.extra_content.download.file_name}.pdf` : null,
                                   () => {
-                                    setDownloadFileErrors((prev) => ({ ...prev, [chat.updated_at]: true }))
+                                    setDownloadFileErrors((prev) => ({ ...prev, [chat.updated_at]: downloadFailure(chat, chat.extra_content.download.pdf_url) }))
                                   }
                                 )
                               }}
@@ -3020,7 +3080,7 @@ const DynamicVoiceChat = ({
                                   chat.extra_content.download.docx_url,
                                   chat.extra_content.download.file_name ? `${chat.extra_content.download.file_name}.docx` : null,
                                   () => {
-                                    setDownloadFileErrors((prev) => ({ ...prev, [chat.updated_at]: true }))
+                                    setDownloadFileErrors((prev) => ({ ...prev, [chat.updated_at]: downloadFailure(chat, chat.extra_content.download.docx_url) }))
                                   }
                                 )
                               }}
@@ -3034,10 +3094,23 @@ const DynamicVoiceChat = ({
                         {downloadFileErrors[chat.updated_at] && (
                           <p style={{ fontSize: "13px", color: "#dc2626", marginTop: "6px" }}>{t("downloadFileError")}</p>
                         )}
+                        {isHttpUrl(downloadFileErrors[chat.updated_at]) && (
+                          <a
+                            href={downloadFileErrors[chat.updated_at]}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ display: "inline-block", fontSize: "13px", color: "#2563EB", textDecoration: "underline", marginTop: "4px" }}
+                          >
+                            {t("downloadOpenInNewTab")}
+                          </a>
+                        )}
                       </div>
                     ) : null}
                     {chat?.source === CHAT_SOURCE.BOT && chat?.extra_content?.redirect?.mip_id ? (
                       <MitraLink redirect={chat.extra_content.redirect} />
+                    ) : null}
+                    {chat?.source === CHAT_SOURCE.BOT && !chat?.extra_content?.redirect?.mip_id && chat?.extra_content?.[MIP_REPORT_KEY]?.mip_id ? (
+                      <MitraLink redirect={{ mip_id: chat.extra_content[MIP_REPORT_KEY].mip_id, action: REDIRECT_ACTION.EDIT }} />
                     ) : null}
                     {chat?.source === CHAT_SOURCE.BOT && isStreamingComplete && (
                       <MessageActionBar

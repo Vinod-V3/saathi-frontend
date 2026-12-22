@@ -88,6 +88,16 @@ export const MIP_CHECK_IN_PROBE_TIMEOUT_MS = 3000
 export const MIP_CHECK_IN_RECOVERY_DELAYS_MS = [4000, 12000]
 
 /**
+ * The celebratory report (Mitra) in the chat (saathi-backend story_sync, V5). The report card is the bot row
+ * whose extra_content has `mip_report: {mip_id}` next to `download` and `mip_ids`; one per MIP, changed in place
+ * when the report is edited, followed by an "updated" line that repeats the downloads (`mip_report_update`).
+ */
+export const MIP_REPORT_KEY = "mip_report"
+// The "report updated" line after the card repeats the new downloads: `mip_report_update: {mip_id}` + `download`.
+export const MIP_REPORT_UPDATE_KEY = "mip_report_update"
+export const MIP_CHECK_IN_KEY = "check_in"
+
+/**
  * "Start a new chat" (saathi-backend suggest_new_chat): a bot message whose extra_content.action is
  * {type: "NEW_CHAT", label, carry_text} shows a button under its text (on the latest bot message only).
  * A tap opens a new chat with resetChat(), which reloads the page, so the request is kept in
