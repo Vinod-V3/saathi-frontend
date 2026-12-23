@@ -22,8 +22,12 @@ const cleanText = (text) => {
     .toLowerCase()
 }
 
+// The database id to send feedback for. A saved message has it already. A message with a temporary id is
+// matched by its text against the saved rows; null when nothing matches or the rows can't be fetched (the
+// caller sends nothing, because guessing "the newest bot row" can pick another message).
 export const resolveValidCompanyChatId = async (chatId, sessionId, chatHistory = []) => {
-  if (isInvalidOrTempId(chatId) && sessionId) {
+  if (!isInvalidOrTempId(chatId)) return chatId
+  if (sessionId) {
     try {
       const freshData = await getChatsFromDB(sessionId)
       const results = Array.isArray(freshData?.results) ? freshData.results : (Array.isArray(freshData) ? freshData : [])
@@ -62,16 +66,11 @@ export const resolveValidCompanyChatId = async (chatId, sessionId, chatHistory =
           }
         }
       }
-
-      const lastBotDbChat = [...sortedResults].reverse().find(c => c?.sender?.id === 1 || c?.role === CHAT_SOURCE.BOT)
-      if (lastBotDbChat?.id) {
-        return lastBotDbChat.id
-      }
     } catch (err) {
       console.error("Error resolving companychat ID from DB:", err)
     }
   }
-  return chatId
+  return null
 }
 
 /**
@@ -116,7 +115,8 @@ function FeedbackModal({ isOpen, type, companyChatId, sessionId, onClose, onSubm
   const handleSubmit = async () => {
     setIsSubmitting(true)
     try {
-      const finalCompanyChatId = await resolveValidCompanyChatId(targetCompanyChatId, sessionId, chatHistory)
+      const finalCompanyChatId = await resolveValidCompanyChatId(targetCompanyChatId ?? companyChatId, sessionId, chatHistory)
+      if (finalCompanyChatId === null || finalCompanyChatId === undefined) throw new Error("No saved message found for this feedback")
 
       await submitChatFeedbackApi({
         company_chat: finalCompanyChatId,

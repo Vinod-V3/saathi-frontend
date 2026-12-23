@@ -42,7 +42,7 @@
     "confirmLogout": "Confirm Logout",
     "recents": "Recents",
     "mipGenerated": "MIP Generated",
-    "mipInProgress": "MIP In Progress",
+    "mipInProgress": "MIP In-Progress",
     "mipCompleted": "MIP Completed",
     "mipStoryGenerated": "Story Generated",
     "mipTagAria": "Status: {{tag}}",

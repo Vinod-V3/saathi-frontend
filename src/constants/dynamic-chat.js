@@ -58,10 +58,10 @@ export const DEFAULT_SOURCE_LOGO = "/assets/source_logo.svg"
  * A tag not listed here, or null (no MIP, or a closed one), shows no tag.
  */
 export const MIP_TAG_DISPLAY = {
-  GENERATED: { labelKey: "mipGenerated", color: "#8a5a10", background: "#fdf6e8" },
-  IN_PROGRESS: { labelKey: "mipInProgress", color: "#3a45ad", background: "#f4f5fe" },
-  COMPLETED: { labelKey: "mipCompleted", color: "#427b4e", background: "#f2f9f4" },
-  STORY_GENERATED: { labelKey: "mipStoryGenerated", color: "#572e91", background: "#f6f0fc" },
+  GENERATED: { labelKey: "mipGenerated", color: "#005f73", background: "#c5f7fa" },
+  IN_PROGRESS: { labelKey: "mipInProgress", color: "#7a5600", background: "#fcfcad" },
+  COMPLETED: { labelKey: "mipCompleted", color: "#7600a2", background: "#f5d0ff" },
+  STORY_GENERATED: { labelKey: "mipStoryGenerated", color: "#2e7010", background: "#d3ffae" },
 }
 
 /**

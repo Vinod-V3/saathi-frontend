@@ -181,8 +181,16 @@ export function replaceChatMessages({ before, current, serverMessages, belongsTo
   const firstUnsaved = chatMessages.length - unsaved.length
   if (unsaved.some((msg, i) => msg !== chatMessages[firstUnsaved + i])) return null
 
+  // A live reply on screen has its row id and the chips/sources from its frame; a streamed reply's row
+  // doesn't store them, so they are kept when the server copy has none.
+  const shownById = new Map(chatMessages.filter(msg => isDbId(msg?.updated_at)).map(msg => [msg.updated_at, msg]))
+  const withLiveExtra = msg => {
+    const shown = shownById.get(msg?.updated_at)
+    return shown?.extra_content && msg?.extra_content == null ? { ...msg, extra_content: shown.extra_content } : msg
+  }
   // The server copy, with the leader's 👍/👎 when the message was edited on screen.
-  const withFeedback = msg => {
+  const withFeedback = serverMsg => {
+    const msg = withLiveExtra(serverMsg)
     const local = edited.get(msg?.updated_at)
     if (!local) return msg
     const feedback = Object.fromEntries(FEEDBACK_FIELDS.filter(field => field in local).map(field => [field, local[field]]))

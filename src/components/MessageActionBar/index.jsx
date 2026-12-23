@@ -94,6 +94,14 @@ function MessageActionBar({
       updateStoreFeedback(false, false)
       try {
         const finalCompanyChatId = await resolveValidCompanyChatId(companyChatId, sessionId, chatHistory)
+        if (finalCompanyChatId === null || finalCompanyChatId === undefined) {
+          // Nothing was sent, so the server still has the thumb: show it again.
+          console.warn("Deselect feedback not sent: no saved message found for this bubble")
+          setActiveFeedback(type)
+          updateStoreFeedback(type === FEEDBACK_TYPE.THUMBS_UP, type === FEEDBACK_TYPE.THUMBS_DOWN)
+          showNotification({ message: t("feedbackError"), type: "error", options: { autoClose: 3000, isOfflineToast: true } })
+          return
+        }
         await submitChatFeedbackApi({
           company_chat: finalCompanyChatId,
           ...DESELECT_FEEDBACK_PAYLOAD,
