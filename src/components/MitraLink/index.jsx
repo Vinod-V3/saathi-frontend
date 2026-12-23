@@ -248,7 +248,7 @@ const MitraLink = ({ redirect }) => {
 
   return (
     <div style={STYLES.wrapper}>
-      <button type="button" className="chat-message-action-btn" disabled={locked} onClick={() => start(MITRA_EVENT.TAP)}>
+      <button type="button" className="chat-message-link-btn" disabled={locked} onClick={() => start(MITRA_EVENT.TAP)}>
         <FiExternalLink aria-hidden="true" style={STYLES.icon} />
         <span>{label}</span>
       </button>
