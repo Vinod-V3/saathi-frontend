@@ -20,7 +20,7 @@ import ROUTES from "../../url"
 /**
  * MitraLink: the always-visible link under a bot message with `extra_content.redirect = {mip_id, provider, action}`
  * (the celebratory report in Mitra). A tap shows a loader, asks the backend (V4) for a fresh Mitra URL and goes
- * there in the same tab. Failures show Retry and Copy link. The URL holds the user's login token: it lives only in
+ * there in the same tab. Failures show Retry and Copy link. The URL holds the user's login tokens: it lives only in
  * a local variable (or the last-resort copy field), is never stored and never logged.
  */
 
